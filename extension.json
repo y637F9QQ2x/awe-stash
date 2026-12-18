@@ -1,0 +1,42 @@
+{
+    "name": "awe-stash",
+    "version": "1.0.0",
+    "command_name": "awe-stash",
+    "help": "AWE physical-page staging for local file transfer (stash/load/drop)",
+    "extension_author": "Kazuma Matsumoto",
+    "original_author": "Kazuma Matsumoto",
+    "repo_url": "https://github.com/y637F9QQ2x/awe-stash",
+    "entrypoint": "go",
+    "depends_on": "coff-loader",
+    "files": [
+        {
+            "os": "windows",
+            "arch": "amd64",
+            "path": "awe_stash.x64.o"
+        }
+    ],
+    "arguments": [
+        {
+            "name": "mode",
+            "type": "short",
+            "desc": "0=stash (src->dst), 1=load (src->beacon), 2=drop (c2->dst)"
+        },
+        {
+            "name": "path",
+            "type": "string",
+            "desc": "Source path (mode 0,1) or destination path (mode 2)"
+        },
+        {
+            "name": "dst",
+            "type": "string",
+            "desc": "Destination path (mode 0 only)",
+            "optional": true
+        },
+        {
+            "name": "data",
+            "type": "file",
+            "desc": "Binary payload (mode 2 only)",
+            "optional": true
+        }
+    ]
+}
