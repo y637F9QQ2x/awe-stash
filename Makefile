@@ -4,10 +4,10 @@ NAME    := awe_stash
 SRC     := entry.c
 COMMON  := common
 
-CC      := C:/msys64/mingw64/bin/x86_64-w64-mingw32-gcc
-STRIP   := C:/msys64/mingw64/bin/objcopy --strip-unneeded --remove-section=.rdata$$zzz
-OBJDUMP := C:/msys64/mingw64/bin/objdump
-STRINGS := C:/msys64/mingw64/bin/strings
+CC      ?= x86_64-w64-mingw32-gcc
+STRIP   := objcopy --strip-unneeded --remove-section=.rdata$$zzz
+OBJDUMP := objdump
+STRINGS := strings
 
 CFLAGS  := -I$(COMMON) -Os -fno-jump-tables -fno-asynchronous-unwind-tables \
            -fno-ident -c -DBOF -DWIN64
