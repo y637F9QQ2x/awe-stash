@@ -1,13 +1,11 @@
 # awe-stash
 
-AWE (Address Windowing Extensions) physical-page staging for local file transfer.
+awe-stash stages file data through AWE (Address Windowing Extensions)
+locked physical pages that have no virtual-address mapping, then writes
+the data to a destination file or sends it to the operator.
 
-## Description
-
-awe-stash uses the Windows AWE API surface to stage file data through
-locked physical pages that have no virtual-address mapping.  During the
-"dark period" between unmap and remap, the data exists only as orphaned
-physical page frames -- invisible to `NtQueryVirtualMemory`,
+During the "dark period" between unmap and remap, the data exists only
+as orphaned physical page frames, invisible to `NtQueryVirtualMemory`,
 `ReadProcessMemory`, working-set enumeration, minidump capture, and the
 pagefile.
 
@@ -15,50 +13,42 @@ Three operational modes cover common staging patterns:
 
 | Mode | Name  | Flow |
 |------|-------|------|
-| 0    | stash | source file &#8594; dark period &#8594; destination file |
-| 1    | load  | source file &#8594; dark period &#8594; beacon output |
-| 2    | drop  | C2 payload  &#8594; dark period &#8594; destination file |
+| 0    | stash | source file -> dark period -> destination file |
+| 1    | load  | source file -> dark period -> beacon output |
+| 2    | drop  | C2 payload  -> dark period -> destination file |
 
 Requires **SeLockMemoryPrivilege** (present in SYSTEM tokens; not granted
 to standard administrators by default).  x64 only.
 
 ## How It Works
 
-1. **Reserve virtual window** --
-   `NtAllocateVirtualMemory(MEM_RESERVE | MEM_PHYSICAL)` creates an AWE
-   address window backed by no commit charge and no working-set list
-   entries (WSLEs).
+1. `NtAllocateVirtualMemory(MEM_RESERVE | MEM_PHYSICAL)` reserves a
+   virtual address window backed by no commit charge and no working-set
+   list entries (WSLEs).
 
-2. **Allocate locked physical pages** --
-   `NtAllocateUserPhysicalPages` obtains physical page frames that are
+2. `NtAllocateUserPhysicalPages` obtains physical page frames that are
    pinned in RAM (never paged to disk) and tracked only by the returned
    PFN array, not by any VAD or WSLE.
 
-3. **Map pages into window** --
-   `NtMapUserPhysicalPages` (or `NtMapUserPhysicalPagesScatter`) maps
+3. `NtMapUserPhysicalPages` (or `NtMapUserPhysicalPagesScatter`) maps
    the PFNs into the reserved window so the data can be read or written
    through ordinary virtual addresses.
 
-4. **Read source data** --
-   `NtReadFile` fills the mapped view from a source file (modes 0, 1) or
-   the payload is copied from the C2 channel (mode 2).
+4. `NtReadFile` fills the mapped view from a source file (modes 0, 1),
+   or the payload is copied from the C2 channel (mode 2).
 
-5. **Unmap -- dark period begins** --
-   `NtMapUserPhysicalPages(VA, count, NULL)` removes the virtual mapping.
-   The physical pages persist in RAM with their data intact, but no
-   virtual address points to them.  During this window the staged data is
-   not reachable through any user-mode memory query.
+5. `NtMapUserPhysicalPages(VA, count, NULL)` removes the virtual
+   mapping.  The physical pages persist in RAM with their data intact,
+   but no virtual address points to them.  During this window the staged
+   data is not reachable through any user-mode memory query.
 
-6. **Remap -- dark period ends** --
-   `NtMapUserPhysicalPages` re-establishes the mapping, making the data
+6. `NtMapUserPhysicalPages` re-establishes the mapping, making the data
    accessible again.
 
-7. **Write or output** --
-   `NtWriteFile` writes the recovered data to the destination (modes 0, 2)
-   or `BeaconOutput` sends it to the operator (mode 1).
+7. `NtWriteFile` writes the recovered data to the destination
+   (modes 0, 2), or `BeaconOutput` sends it to the operator (mode 1).
 
-8. **Cleanup** --
-   Pages are unmapped, freed with `NtFreeUserPhysicalPages`, the virtual
+8. Pages are unmapped, freed with `NtFreeUserPhysicalPages`, the virtual
    window is released, and the PFN array is zeroed and freed.  Privilege
    state is restored to its original value.
 
@@ -182,14 +172,14 @@ No process or thread handles are opened to other processes.
 
 ### Hook Evasion
 
-- NT syscalls resolved at runtime via **Hell's Hall** (Tartarus Gate
+- NT syscalls resolved at runtime via `Hell's Hall` (Tartarus Gate
   variant) with no hardcoded SSNs.
 - Syscall instruction executed from a legitimate `syscall; ret` gadget
-  inside ntdll (**indirect syscall**).
+  inside ntdll (indirect syscall).
 - Return addresses spoofed via trampoline to present frames consistent
   with `.pdata` unwind information.
-- Module and export resolution via **PEB walk + DJB2 hash** -- zero
-  plaintext API name or DLL name strings in the binary.
+- Module and export resolution via PEB walk and DJB2 hash. No plaintext
+  API name or DLL name strings in the binary.
 - No DFR symbols (`NTDLL$...`, `KERNEL32$...`) in the COFF object.
 - `objcopy --strip-unneeded` applied; compiler identification sections
   removed.
@@ -203,18 +193,18 @@ original state on exit.
 
 ### Known Detection Surfaces
 
-- **SeLockMemoryPrivilege activation** in a non-database process is
+- `SeLockMemoryPrivilege` activation in a non-database process is
   anomalous.  Security products that log privilege adjustments will
   record this event.
-- **AWE API calls** (`NtAllocateUserPhysicalPages`,
+- AWE API calls (`NtAllocateUserPhysicalPages`,
   `NtMapUserPhysicalPages`) are legitimate but rare outside SQL Server,
   large-cache applications, and hypervisors.  Behavioral analytics that
-  baseline per-process API patterns may flag novel AWE usage.
-- **BOF memory provenance**: the COFF runs from `MEM_PRIVATE` heap
-  memory, which is flagged by memory provenance scanners (Moneta,
-  Patriot, vmemscan) as unbacked executable memory.  This is a
-  structural property of all BOFs and cannot be avoided.
-- **File I/O patterns**: the read-then-write sequence through minifilter
+  baseline per-process API patterns may flag AWE usage.
+- BOF memory provenance: the COFF runs from `MEM_PRIVATE` heap memory,
+  which is flagged by memory provenance scanners (Moneta, Patriot,
+  vmemscan) as unbacked executable memory.  This is a structural
+  property of all BOFs and cannot be avoided.
+- File I/O patterns: the read-then-write sequence through minifilter
   IRPs is indistinguishable from normal file copy operations.
 
 ### Sigma / Detection Rule Mapping
