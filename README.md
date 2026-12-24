@@ -5,7 +5,7 @@ locked physical pages that have no virtual-address mapping, then writes
 the data to a destination file or sends it to the operator.
 
 During the "dark period" between unmap and remap, the data exists only
-as orphaned physical page frames, invisible to `NtQueryVirtualMemory`,
+as orphaned physical page frames, not reported by `NtQueryVirtualMemory`,
 `ReadProcessMemory`, working-set enumeration, minidump capture, and the
 pagefile.
 
